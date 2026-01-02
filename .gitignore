@@ -161,3 +161,8 @@ frontend/package-lock.json
 # Backend specific
 backend/__pycache__/
 backend/*.pyc
+
+# Temporary files
+temp_*.png
+*.tmp
+*.temp

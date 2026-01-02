@@ -1,0 +1,10 @@
+Sample Test Document
+===================
+
+Name: John Smith
+Date of Birth: 1990-05-15
+ID Number: ABCDE1234F
+Address: 123 Sample Street, Sample City, Sample State
+Document Type: PAN Card
+
+This is a test document for OCR verification.

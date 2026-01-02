@@ -1,6 +1,6 @@
-# Smart OCR & Verification Engine
+# Smart OCR & Verification Engine - Backend Module
 
-A modular OCR + AI verification system that integrates seamlessly into AI agent UIs, enabling high-accuracy document text extraction, validation, and structured storage with near-100% confidence.
+Backend module for a modular OCR + AI verification system that enables high-accuracy document text extraction, validation, and structured storage with near-100% confidence.
 
 ## 🚀 Features
 
@@ -11,7 +11,6 @@ A modular OCR + AI verification system that integrates seamlessly into AI agent 
 - **Rule-Based Validation**: Deterministic checks with regex patterns
 - **Confidence Scoring**: Combined scoring from OCR, AI, and rule validation
 - **Dual Storage**: MongoDB for flexible storage and PostgreSQL for structured reporting
-- **Real-time UI**: React-based interface with drag-and-drop upload and real-time status updates
 
 ## 🛠️ Tech Stack
 
@@ -28,9 +27,9 @@ A modular OCR + AI verification system that integrates seamlessly into AI agent 
 - Python 3.8+
 - pip
 
-### Frontend
-- Node.js 16+
-- npm or yarn
+### API Integration
+- Compatible with any frontend framework
+- RESTful API endpoints
 
 ## 🚀 Quick Start
 
@@ -55,24 +54,8 @@ POSTGRES_URI=postgresql://user:password@localhost:5432/ocr_db
 
 3. Start the backend server:
 ```bash
-cd backend
-python -m api.main
+python -m backend.api.main
 ```
-
-### Frontend Setup
-
-1. Install Node dependencies:
-```bash
-cd frontend
-npm install
-```
-
-2. Start the development server:
-```bash
-npm run dev
-```
-
-The UI will be available at `http://localhost:3000`.
 
 ## 🏗️ Project Structure
 
@@ -85,14 +68,10 @@ ocr-verification-engine/
 │   ├── storage/            # Data storage modules
 │   ├── api/                # FastAPI endpoints
 │   └── main.py             # Main entry point
-├── frontend/               # React UI components
-│   ├── src/
-│   │   ├── components/     # Reusable UI components
-│   │   ├── pages/          # Page components
-│   │   └── utils/          # Utility functions
-│   └── public/             # Public assets
 ├── config/                 # Configuration files
+├── tests/                  # Backend tests
 ├── requirements.txt        # Python dependencies
+├── demo.py                 # Demo script
 └── README.md
 ```
 

@@ -375,6 +375,157 @@ async def health_check():
         }
     }
 
+
+# Compatibility endpoints for frontend
+@app.post("/api/ocr/extract")
+async def extract_ocr(file: UploadFile = File(...)):
+    """
+    Compatibility endpoint for frontend - maps to main OCR process
+    """
+    start_time = datetime.now()
+    
+    # Validate file type
+    if not file.content_type or not any(ext in file.content_type for ext in ['image/', 'application/pdf']):
+        raise HTTPException(status_code=400, detail="Invalid file type. Only images and PDFs are supported.")
+    
+    # Generate a unique document ID
+    doc_id = str(uuid.uuid4())
+    
+    # Store processing status
+    processing_status[doc_id] = {
+        "status": "processing",
+        "progress": 0,
+        "message": "File upload complete"
+    }
+    
+    try:
+        # Save uploaded file temporarily
+        with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(file.filename)[1]) as temp_file:
+            content = await file.read()
+            temp_file.write(content)
+            temp_file_path = temp_file.name
+        
+        # Update processing status
+        processing_status[doc_id]["progress"] = 10
+        processing_status[doc_id]["message"] = "Starting preprocessing"
+        
+        # Preprocess image
+        processed_path = preprocessor.preprocess_document(temp_file_path)
+        
+        processing_status[doc_id]["progress"] = 30
+        processing_status[doc_id]["message"] = "Preprocessing complete, starting OCR"
+        
+        # Perform OCR
+        ocr_result = ocr_engine.process_with_multiple_engines(processed_path)
+        
+        processing_status[doc_id]["progress"] = 60
+        processing_status[doc_id]["message"] = "OCR complete, extracting fields"
+        
+        # Extract structured fields
+        extracted_fields = field_extractor.extract_fields(ocr_result["text"])
+        
+        processing_status[doc_id]["progress"] = 70
+        processing_status[doc_id]["message"] = "Field extraction complete, validating with AI"
+        
+        # Validate and correct with AI
+        ai_result = ai_verifier.validate_and_correct(extracted_fields, ocr_result["text"])
+        
+        processing_status[doc_id]["progress"] = 85
+        processing_status[doc_id]["message"] = "AI validation complete, applying rule-based validation"
+        
+        # Apply rule-based validation
+        rule_results = rule_validator.validate_fields(ai_result["validated_data"])
+        
+        # Calculate combined confidence score
+        combined_confidence = ai_verifier.calculate_combined_confidence(
+            ocr_result["confidence"],
+            ai_result["confidence_score"],
+            rule_results
+        )
+        
+        processing_status[doc_id]["progress"] = 95
+        processing_status[doc_id]["message"] = "Finalizing results"
+        
+        # Determine document status based on confidence
+        if combined_confidence >= Config.AUTO_APPROVE_THRESHOLD:
+            status = "auto_approved"
+        elif combined_confidence >= Config.AI_REVIEW_THRESHOLD:
+            status = "ai_review"
+        else:
+            status = "manual_review"
+        
+        # Prepare document for storage
+        document_data = {
+            "_id": doc_id,
+            "original_filename": file.filename,
+            "document_type": extracted_fields.get("document_type", "unknown"),
+            "extracted_fields": ai_result["validated_data"],
+            "ocr_text": ocr_result["text"],
+            "ocr_engine_used": ocr_result["best_engine"],
+            "confidence": combined_confidence,
+            "status": status,
+            "ocr_confidence": ocr_result["confidence"],
+            "ai_confidence": ai_result["confidence_score"],
+            "rule_validation_results": rule_results,
+            "issues_detected": ai_result["issues_detected"],
+            "corrections_made": ai_result.get("corrections_made", {}),
+            "processing_metadata": {
+                "upload_time": start_time.isoformat(),
+                "processing_time": (datetime.now() - start_time).total_seconds()
+            }
+        }
+        
+        # Save to storage
+        storage_result = storage_manager.save_document(document_data)
+        
+        processing_status[doc_id]["progress"] = 100
+        processing_status[doc_id]["status"] = "completed"
+        processing_status[doc_id]["message"] = "Processing complete"
+        
+        # Clean up temporary files
+        os.unlink(temp_file_path)
+        if os.path.exists(processed_path) and "temp_processed" in processed_path:
+            os.unlink(processed_path)
+        
+        processing_time = (datetime.now() - start_time).total_seconds()
+        
+        # Return in format expected by frontend
+        return {
+            "id": doc_id,
+            "status": status,
+            "extracted_fields": ai_result["validated_data"],
+            "confidence_score": combined_confidence,
+            "processing_time": processing_time,
+            "ocr_engine_used": ocr_result["best_engine"],
+            "issues_detected": ai_result["issues_detected"],
+            "corrections_made": ai_result.get("corrections_made", {})
+        }
+        
+    except Exception as e:
+        processing_status[doc_id]["status"] = "failed"
+        processing_status[doc_id]["message"] = str(e)
+        
+        # Clean up temporary files in case of error
+        try:
+            if 'temp_file_path' in locals():
+                os.unlink(temp_file_path)
+            if 'processed_path' in locals() and os.path.exists(processed_path):
+                os.unlink(processed_path)
+        except:
+            pass  # Ignore cleanup errors
+        
+        raise HTTPException(status_code=500, detail=f"Processing failed: {str(e)}")
+
+
+@app.post("/api/verify/check")
+async def verify_check(file: UploadFile = File(...), form_data: str = None):
+    """
+    Compatibility endpoint for verification - maps to main OCR process
+    """
+    # This is essentially the same as extract_ocr for now
+    # In a real implementation, this would handle verification-specific logic
+    return await extract_ocr(file)
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8000)

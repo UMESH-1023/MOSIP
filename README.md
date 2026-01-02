@@ -4,19 +4,19 @@ Backend module for a modular OCR + AI verification system that enables high-accu
 
 ## 🚀 Features
 
-- **Multi-Engine OCR Pipeline**: Google Vision API, AWS Textract, and Tesseract with automatic fallback
+- **Local OCR Pipeline**: Tesseract OCR with preprocessing optimization
 - **Image Preprocessing**: Grayscale conversion, noise reduction, skew correction, contrast normalization
 - **Field-Level Extraction**: Structured field extraction with keyword anchoring and regex
-- **AI Verification Layer**: LLM-based validation and correction of extracted fields
+- **AI Verification Layer**: Local processing for validation and correction of extracted fields
 - **Rule-Based Validation**: Deterministic checks with regex patterns
-- **Confidence Scoring**: Combined scoring from OCR, AI, and rule validation
+- **Confidence Scoring**: Combined scoring from OCR and rule validation
 - **Dual Storage**: MongoDB for flexible storage and PostgreSQL for structured reporting
 
 ## 🛠️ Tech Stack
 
 - **Backend**: Python (FastAPI)
-- **OCR**: Google Vision, AWS Textract, Tesseract
-- **AI**: OpenAI GPT for validation
+- **OCR**: Tesseract OCR with local processing
+- **AI**: Local processing for validation
 - **DB**: MongoDB + PostgreSQL
 - **Image Processing**: OpenCV
 - **Frontend**: React with Vite

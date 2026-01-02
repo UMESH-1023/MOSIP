@@ -23,9 +23,9 @@ def demo_processing():
     ocr_engine = SmartOCREngine()
     
     print("\n🔧 Engine initialized successfully")
-    print(f"   OCR Engine: Multi-engine (Google Vision, AWS Textract, Tesseract)")
+    print(f"   OCR Engine: Tesseract with preprocessing optimization")
     print(f"   Preprocessor: Document optimization pipeline")
-    print(f"   AI Verifier: GPT-based validation")
+    print(f"   AI Verifier: Local processing validation")
     print(f"   Storage: MongoDB + PostgreSQL")
     
     # Simulate a document processing
@@ -80,10 +80,10 @@ def demo_processing():
     
     print("\n" + "=" * 50)
     print("🎯 System Capabilities:")
-    print("   • Multi-engine OCR with fallback")
+    print("   • Tesseract OCR with preprocessing optimization")
     print("   • Image preprocessing for quality enhancement")
     print("   • Field-level extraction with keyword anchoring")
-    print("   • AI-based validation and correction")
+    print("   • Local processing for validation and correction")
     print("   • Rule-based validation checks")
     print("   • Confidence scoring and routing")
     print("   • Dual storage (MongoDB + PostgreSQL)")

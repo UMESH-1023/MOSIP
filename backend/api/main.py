@@ -370,7 +370,7 @@ async def health_check():
         "components": {
             "ocr_engine": "available",
             "preprocessor": "available",
-            "ai_verifier": "available" if Config.OPENAI_API_KEY else "not configured",
+            "ai_verifier": "available",  # Using local processing instead of cloud AI,
             "storage": "available"
         }
     }

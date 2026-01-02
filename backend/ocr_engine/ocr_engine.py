@@ -2,39 +2,15 @@ import cv2
 import numpy as np
 import pytesseract
 from PIL import Image
-import io
 from typing import Dict, List, Optional, Tuple
-from google.cloud import vision
-import boto3
 from config.settings import Config
 
 class OCREngine:
     def __init__(self):
-        self.google_vision_client = None
-        self.aws_textract_client = None
-        self._init_clients()
+        # Only local OCR processing - no cloud services
+        pass
     
-    def _init_clients(self):
-        """Initialize OCR API clients"""
-        try:
-            if Config.GOOGLE_VISION_API_KEY:
-                # Initialize Google Vision client
-                import os
-                os.environ['GOOGLE_APPLICATION_CREDENTIALS'] = 'path/to/service-account-key.json'  # Update this path
-                self.google_vision_client = vision.ImageAnnotatorClient()
-        except Exception as e:
-            print(f"Failed to initialize Google Vision client: {e}")
-        
-        try:
-            if Config.AWS_ACCESS_KEY_ID and Config.AWS_SECRET_ACCESS_KEY:
-                self.aws_textract_client = boto3.client(
-                    'textract',
-                    region_name=Config.AWS_REGION,
-                    aws_access_key_id=Config.AWS_ACCESS_KEY_ID,
-                    aws_secret_access_key=Config.AWS_SECRET_ACCESS_KEY
-                )
-        except Exception as e:
-            print(f"Failed to initialize AWS Textract client: {e}")
+    # Removed cloud service initialization methods
     
     def preprocess_image(self, image_path: str) -> np.ndarray:
         """
@@ -74,67 +50,7 @@ class OCREngine:
         
         return resized
     
-    def google_vision_ocr(self, image_path: str) -> Dict[str, any]:
-        """
-        Perform OCR using Google Vision API
-        """
-        if not self.google_vision_client:
-            return {"text": "", "confidence": 0.0, "success": False, "error": "Google Vision client not initialized"}
-        
-        try:
-            with io.open(image_path, 'rb') as image_file:
-                content = image_file.read()
-            
-            image = vision.Image(content=content)
-            response = self.google_vision_client.text_detection(image=image)
-            texts = response.text_annotations
-            
-            if texts:
-                text = texts[0].description
-                confidence = texts[0].confidence if texts[0].bounding_poly else 0.0
-                return {"text": text, "confidence": confidence, "success": True}
-            else:
-                return {"text": "", "confidence": 0.0, "success": False, "error": "No text detected"}
-                
-        except Exception as e:
-            return {"text": "", "confidence": 0.0, "success": False, "error": str(e)}
-    
-    def aws_textract_ocr(self, image_path: str) -> Dict[str, any]:
-        """
-        Perform OCR using AWS Textract
-        """
-        if not self.aws_textract_client:
-            return {"text": "", "confidence": 0.0, "success": False, "error": "AWS Textract client not initialized"}
-        
-        try:
-            with open(image_path, 'rb') as image_file:
-                image_bytes = image_file.read()
-            
-            response = self.aws_textract_client.detect_document_text(
-                Document={'Bytes': image_bytes}
-            )
-            
-            text_blocks = []
-            total_confidence = 0
-            block_count = 0
-            
-            for item in response['Blocks']:
-                if item['BlockType'] == 'LINE':
-                    text_blocks.append(item['Text'])
-                    total_confidence += item['Confidence']
-                    block_count += 1
-            
-            avg_confidence = total_confidence / block_count if block_count > 0 else 0.0
-            full_text = ' '.join(text_blocks)
-            
-            return {
-                "text": full_text,
-                "confidence": avg_confidence / 100,  # AWS returns confidence as percentage
-                "success": True
-            }
-            
-        except Exception as e:
-            return {"text": "", "confidence": 0.0, "success": False, "error": str(e)}
+    # Removed cloud-based OCR methods
     
     def tesseract_ocr(self, image_path: str) -> Dict[str, any]:
         """
@@ -172,26 +88,38 @@ class OCREngine:
     
     def process_with_multiple_engines(self, image_path: str) -> Dict[str, any]:
         """
-        Process image using multiple OCR engines with fallback strategy
+        Process image using local OCR engine with preprocessing
         """
         results = []
         
-        # Try Google Vision first
-        if self.google_vision_client:
-            result = self.google_vision_ocr(image_path)
-            result['engine'] = 'google_vision'
-            results.append(result)
-        
-        # Try AWS Textract if Google Vision fails or is not available
-        if self.aws_textract_client:
-            result = self.aws_textract_ocr(image_path)
-            result['engine'] = 'aws_textract'
-            results.append(result)
-        
-        # Always try Tesseract as fallback
+        # Try Tesseract with original image
         result = self.tesseract_ocr(image_path)
         result['engine'] = 'tesseract'
         results.append(result)
+        
+        # Try Tesseract with preprocessed image for better results
+        try:
+            # Preprocess image for better OCR results
+            processed_img = self.preprocess_image(image_path)
+            
+            # Save processed image temporarily
+            import tempfile
+            import os
+            with tempfile.NamedTemporaryFile(suffix='.png', delete=False) as tmp_file:
+                cv2.imwrite(tmp_file.name, processed_img)
+                processed_image_path = tmp_file.name
+            
+            processed_result = self.tesseract_ocr(processed_image_path)
+            processed_result['engine'] = 'tesseract_processed'
+            results.append(processed_result)
+            
+            # Clean up temporary file
+            os.unlink(processed_image_path)
+            
+        except Exception as e:
+            print(f"Error with preprocessed image: {e}")
+            # If preprocessing fails, continue with original result
+            pass
         
         # Select the best result based on confidence
         successful_results = [r for r in results if r['success']]
@@ -208,11 +136,8 @@ class OCREngine:
         # Find result with highest confidence
         best_result = max(successful_results, key=lambda x: x['confidence'])
         
-        # Merge results if multiple engines succeed (for improved accuracy)
-        merged_text = self._merge_results(successful_results)
-        
         return {
-            "text": merged_text,
+            "text": best_result['text'],
             "confidence": best_result['confidence'],
             "best_engine": best_result['engine'],
             "all_results": results,

@@ -3,12 +3,6 @@ from typing import Dict, Any
 
 # Configuration settings for OCR Verification Engine
 class Config:
-    # OCR API Keys
-    GOOGLE_VISION_API_KEY = os.getenv('GOOGLE_VISION_API_KEY', '')
-    AWS_ACCESS_KEY_ID = os.getenv('AWS_ACCESS_KEY_ID', '')
-    AWS_SECRET_ACCESS_KEY = os.getenv('AWS_SECRET_ACCESS_KEY', '')
-    AWS_REGION = os.getenv('AWS_REGION', 'us-east-1')
-    
     # Database Configuration
     MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://localhost:27017/ocr_db')
     POSTGRES_URI = os.getenv('POSTGRES_URI', 'postgresql://user:password@localhost:5432/ocr_db')
@@ -18,9 +12,8 @@ class Config:
     MAX_FILE_SIZE = int(os.getenv('MAX_FILE_SIZE', '10485760'))  # 10MB
     TEMP_DIR = os.getenv('TEMP_DIR', './temp')
     
-    # AI Model Configuration
-    OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
-    AI_MODEL = os.getenv('AI_MODEL', 'gpt-3.5-turbo')
+    # Local AI Configuration
+    AI_MODEL = os.getenv('AI_MODEL', 'local_processing')
     
     # Security Settings
     SECRET_KEY = os.getenv('SECRET_KEY', 'your-secret-key-here')

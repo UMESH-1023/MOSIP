@@ -1,8 +1,8 @@
-import openai
 from typing import Dict, Any, List, Optional
 from config.settings import Config
 import json
 import re
+import logging
 
 
 class AIVerifier:
@@ -11,60 +11,171 @@ class AIVerifier:
     """
     
     def __init__(self):
-        if Config.OPENAI_API_KEY:
-            openai.api_key = Config.OPENAI_API_KEY
-        self.model = Config.AI_MODEL
+        # Using local processing instead of cloud AI
+        self.model = "local_processing"
     
     def validate_and_correct(self, extracted_fields: Dict[str, Any], ocr_text: str = "") -> Dict[str, Any]:
         """
-        Validate and correct extracted fields using AI
+        Validate and correct extracted fields using local processing
         """
-        if not Config.OPENAI_API_KEY:
-            return {
-                "validated_data": extracted_fields,
-                "confidence_score": 0.0,
-                "issues_detected": ["AI verification not available - no API key configured"],
-                "corrections_made": {}
-            }
+        # Local validation and correction logic
+        validated_data = extracted_fields.copy()
+        issues_detected = []
+        corrections_made = {}
         
-        # Create a prompt for the AI model
-        prompt = self._create_validation_prompt(extracted_fields, ocr_text)
+        # Perform local validation and correction
+        for field_name, value in extracted_fields.items():
+            if value is not None and str(value).strip() != "":
+                corrected_value, issue_found, correction_desc = self._local_correct_field(field_name, value, ocr_text)
+                
+                if corrected_value != value:
+                    validated_data[field_name] = corrected_value
+                    corrections_made[field_name] = f"{value} -> {corrected_value}"
+                
+                if issue_found:
+                    issues_detected.append(issue_found)
         
-        try:
-            response = openai.ChatCompletion.create(
-                model=self.model,
-                messages=[
-                    {"role": "system", "content": "You are an expert document validation assistant. Your job is to validate extracted document fields, correct OCR errors, normalize formats, and detect inconsistencies. Respond in JSON format only."},
-                    {"role": "user", "content": prompt}
-                ],
-                temperature=0.1,  # Low temperature for more consistent results
-                max_tokens=1000
-            )
-            
-            response_text = response.choices[0].message['content'].strip()
-            
-            # Extract JSON from response (in case it's wrapped in markdown)
-            json_match = re.search(r'```(?:json)?\s*({.*?})\s*```', response_text, re.DOTALL)
-            if json_match:
-                json_str = json_match.group(1)
-            else:
-                # If no markdown, assume the whole response is JSON
-                json_str = response_text
-            
-            # Parse the response
-            result = json.loads(json_str)
-            
-            return result
-            
-        except Exception as e:
-            # Fallback if AI service fails
-            return {
-                "validated_data": extracted_fields,
-                "confidence_score": 0.5,  # Default confidence when AI fails
-                "issues_detected": [f"AI verification failed: {str(e)}"],
-                "corrections_made": {},
-                "status": "ai_error"
-            }
+        # Calculate a confidence score based on corrections made
+        total_fields = len(extracted_fields)
+        corrected_fields = len(corrections_made)
+        
+        # Base confidence on number of corrections (fewer corrections = higher confidence)
+        if total_fields > 0:
+            confidence_score = max(0.5, 1.0 - (corrected_fields / total_fields * 0.5))  # Min 50% confidence
+        else:
+            confidence_score = 0.8  # Default confidence
+        
+        return {
+            "validated_data": validated_data,
+            "confidence_score": confidence_score,
+            "issues_detected": issues_detected,
+            "corrections_made": corrections_made
+        }
+    
+    def _local_correct_field(self, field_name: str, value: Any, ocr_text: str) -> tuple:
+        """
+        Perform local correction on a single field
+        """
+        original_value = str(value)
+        corrected_value = original_value
+        issue_found = None
+        
+        if field_name == "name":
+            # Correct common OCR errors in names
+            corrected_value = self._correct_name(original_value)
+            if corrected_value != original_value:
+                issue_found = f"Name OCR correction: {original_value} -> {corrected_value}"
+        
+        elif field_name == "dob":
+            # Validate and correct date format
+            corrected_value = self._correct_date(original_value)
+            if corrected_value != original_value:
+                issue_found = f"Date format correction: {original_value} -> {corrected_value}"
+        
+        elif field_name == "id_number":
+            # Validate and correct ID number format
+            corrected_value = self._correct_id_number(original_value)
+            if corrected_value != original_value:
+                issue_found = f"ID number correction: {original_value} -> {corrected_value}"
+        
+        elif field_name == "address":
+            # Correct common OCR errors in addresses
+            corrected_value = self._correct_address(original_value)
+            if corrected_value != original_value:
+                issue_found = f"Address correction: {original_value} -> {corrected_value}"
+        
+        return corrected_value, issue_found, f"{original_value} -> {corrected_value}" if corrected_value != original_value else None
+    
+    def _correct_name(self, name: str) -> str:
+        """
+        Correct common OCR errors in names
+        """
+        # Replace common OCR mistakes
+        corrections = {
+            '0': 'O',  # Zero to capital O
+            '1': 'I',  # One to capital I
+            '5': 'S',  # Five to S
+            '@': 'O',  # At symbol to O
+        }
+        
+        corrected = str(name)
+        for wrong_char, right_char in corrections.items():
+            corrected = corrected.replace(wrong_char, right_char)
+        
+        # Remove extra characters that might be OCR artifacts
+        corrected = re.sub(r'[^a-zA-Z\s\-\']', '', corrected)
+        
+        # Capitalize properly
+        corrected = corrected.strip().title()
+        
+        return corrected
+    
+    def _correct_date(self, date_str: str) -> str:
+        """
+        Correct date format from OCR
+        """
+        # Try to extract date from various formats
+        date_str = str(date_str)
+        
+        # Common OCR errors in dates
+        date_str = date_str.replace('O', '0').replace('l', '1').replace('I', '1')
+        
+        # Try to match YYYY-MM-DD format
+        date_match = re.search(r'(\d{4})[-/\s:.](\d{1,2})[-/\s:.](\d{1,2})', date_str)
+        if date_match:
+            year, month, day = date_match.groups()
+            return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+        
+        # Try DD/MM/YYYY or DD-MM-YYYY
+        date_match = re.search(r'(\d{1,2})[-/\s:.](\d{1,2})[-/\s:.](\d{4})', date_str)
+        if date_match:
+            day, month, year = date_match.groups()
+            return f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
+        
+        # If no pattern matches, return original
+        return date_str
+    
+    def _correct_id_number(self, id_num: str) -> str:
+        """
+        Correct ID number format from OCR
+        """
+        id_num = str(id_num).upper().replace(' ', '').replace('-', '')
+        
+        # Common OCR corrections
+        corrections = {
+            '0': 'O',
+            '1': 'I',
+            '5': 'S',
+            '@': 'O',
+        }
+        
+        for wrong_char, right_char in corrections.items():
+            id_num = id_num.replace(wrong_char, right_char)
+        
+        # Return corrected ID number
+        return id_num
+    
+    def _correct_address(self, address: str) -> str:
+        """
+        Correct address format from OCR
+        """
+        address = str(address)
+        
+        # Common OCR corrections
+        corrections = {
+            '0': 'O',
+            '5': 'S',
+            '@': 'O',
+        }
+        
+        for wrong_char, right_char in corrections.items():
+            address = address.replace(wrong_char, right_char)
+        
+        # Clean up extra punctuation
+        address = re.sub(r'\s+', ' ', address)  # Replace multiple spaces with single space
+        address = address.strip()
+        
+        return address
     
     def _create_validation_prompt(self, extracted_fields: Dict[str, Any], ocr_text: str) -> str:
         """
@@ -110,15 +221,15 @@ class AIVerifier:
     def calculate_combined_confidence(self, ocr_confidence: float, ai_confidence: float, 
                                      validation_results: Dict[str, bool]) -> float:
         """
-        Calculate combined confidence score from OCR, AI, and rule validation
+        Calculate combined confidence score from OCR and rule validation (local processing)
         """
         # Weighted average of confidences
-        # OCR confidence: 40%, AI confidence: 40%, Rule validation: 20%
+        # OCR confidence: 50%, Local AI confidence: 30%, Rule validation: 20%
         rule_confidence = sum(validation_results.values()) / len(validation_results) if validation_results else 1.0
         
         combined_confidence = (
-            ocr_confidence * 0.4 + 
-            ai_confidence * 0.4 + 
+            ocr_confidence * 0.5 + 
+            ai_confidence * 0.3 + 
             rule_confidence * 0.2
         )
         
